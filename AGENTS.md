@@ -32,7 +32,20 @@ The API module must not depend on the controller module or on JOSDK.
 
 ### Java 17
 
-The code targets Java 17 (`javaVersion` in the root `pom.xml`), because JOSDK 5.x requires it. The Fluss guide's Java 8 rules don't apply: you can use `var`, `List.of()`, records, switch expressions, text blocks, sealed types, and pattern matching for `instanceof`.
+The code targets Java 17 (`javaVersion` in the root `pom.xml`), because JOSDK 5.x requires it. The Fluss guide's Java 8 rules don't apply.
+
+Prefer Java 17 features wherever they make the code shorter or clearer:
+
+- Records for value types and for test cases, such as the inputs of a parameterized test.
+- Text blocks for inline YAML or JSON, and for long annotation values such as CEL rules and field descriptions. End a description's lines with `\`, including the last one before the closing `"""` on its own line, to keep it on one line in the CRD without a trailing newline.
+- Switch expressions, and pattern matching for `instanceof`.
+- `List.of()`, `Map.of()`, and `Set.of()` for small immutable collections.
+
+Write the type of a local variable. Use `var` only when the right-hand side names it, as in `new` or a cast.
+
+Some code can't use these features. Each exception says why, so that it can be revisited when the reason goes away:
+
+- **API types** (the spec and status classes in `fluss-kubernetes-operator-api`): classes, not records. On a record component, Java copies `@ValidationRule` to the accessor it generates, so the generator writes the rule twice unless each such accessor is written by hand. Classes keep each rule on the field it checks. Spec classes have getters and no setters: the API server fills in the defaults, Jackson fills the fields, and the operator only reads the spec to build the resources that depend on it. Status classes also have setters, because the operator builds a new status on each reconcile and writes it to the status subresource.
 
 ### Dependencies
 
@@ -68,6 +81,8 @@ Configure plugins in the root `pom.xml`, following these rules:
 ./mvnw test -pl fluss-kubernetes-operator -Dtest=SomeTest           # Run one test
 ```
 
+**CRD:** `crd-generator-maven-plugin` generates the CRD from the API types. The copy committed at `helm/fluss-kubernetes-operator/crds/` must match it, or `CrdTest` fails. After changing the API types, run `tools/update-crd.sh`, which regenerates the CRD and writes the committed copy with a license header. Describe every new field with `@JsonPropertyDescription`, not only Javadoc: the generator reads only the annotation, and `CrdTest` fails on a field without a description. A CEL rule on an object whose schema has `default: {}` must guard each child field it reads with `has()`, or the CRD fails to install.
+
 Spotless, Checkstyle, and Apache RAT run in the `validate` phase and fail the build on any violation. Every new file needs the Apache license header, except the file types that the RAT configuration in `pom.xml` excludes, such as Markdown.
 
 **Code style tools:** The build uses google-java-format 1.28.0 in AOSP style, and Checkstyle 9.3. In IntelliJ IDEA, install the google-java-format plugin version 1.28.0.x and turn on the AOSP style. This overrides the Fluss guide, which pins plugin version 1.7.0.6 for an older formatter. When you change `google-java-format.version` or `checkstyle.version` in `pom.xml`, update this paragraph too.
@@ -87,6 +102,8 @@ Follow section 12 of the Fluss guide, with these names:
 
 - `README.md`: project overview and build commands
 - `DEVIATIONS.md`: differences between the implementation and FIP-41
+- `helm/fluss-kubernetes-operator/crds/`: the generated `FlussCluster` CRD
+- `tools/update-crd.sh`: updates the committed CRD
 - `pom.xml`: dependency versions and plugin configuration
 - `tools/maven/checkstyle.xml`: enforced Java rules
 - `.github/PULL_REQUEST_TEMPLATE.md`: contribution checklist and AI disclosure
